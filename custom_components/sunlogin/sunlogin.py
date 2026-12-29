@@ -677,7 +677,6 @@ def make_qrcode_base64_v2(r_json):
     url.png(buffer, scale=5, module_color="#000", background="#FFF")
     image_base64 = str(base64.b64encode(buffer.getvalue()), encoding='utf-8')
     image = f'![image](data:image/png;base64,{image_base64})'
-    _LOGGER.debug("make_qrcode_img: %s", qrdata)
 
     return {"image": image, "time": time.time(), "key": key}
     

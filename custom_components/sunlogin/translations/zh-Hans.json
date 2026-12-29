@@ -234,7 +234,11 @@
         "abort": {
             "already_configured": "设备已配置。",
             "unsupported_device_type": "不支持的设备类型！",
-            "reauth_successful": "验证成功"
+            "reauth_successful": "验证成功",
+            "qrcode_failed": "二维码登录失败，请重试。",
+            "qrcode_timeout": "二维码已过期或请求超时，请重试。",
+            "qrcode_auth_failed": "扫码后未能取得有效授权，请重试。",
+            "qrcode_account_mismatch": "扫码账号与现有配置不一致，请使用原账号重新验证。"
         },
         "error": {
             "authentication_failed": "身份验证失败。\n{msg}",

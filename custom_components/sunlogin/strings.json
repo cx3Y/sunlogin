@@ -65,7 +65,11 @@
     "config": {
         "abort": {
             "already_configured": "Device has already been configured.",
-            "unsupported_device_type": "Unsupported device type!"
+            "unsupported_device_type": "Unsupported device type!",
+            "qrcode_failed": "QR code sign-in failed. Please try again.",
+            "qrcode_timeout": "The QR code expired or the request timed out. Please try again.",
+            "qrcode_auth_failed": "Could not obtain valid authorization after scanning. Please try again.",
+            "qrcode_account_mismatch": "The scanned account does not match the configured account. Please use the original account."
         },
         "error": {
             "authentication_failed": "Failed to authenticate.\n{msg}",
