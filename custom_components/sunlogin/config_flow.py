@@ -178,6 +178,11 @@ async def attempt_connection(sunlogin, method = 1, *args):
     return {}
 
 
+class QRCodeFlowError(Exception):
+    def __init__(self, reason):
+        self.reason = reason
+
+
 class SunLoginConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for SunLogin integration."""
 
@@ -195,6 +200,7 @@ class SunLoginConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self.qrdata = {}
         self.qrstep = 0
         self.qrtask = None
+        self.qr_error = None
         self.api_v2 = None
         self.sunlogin = None
         self.reauth_entry_id = None
@@ -288,112 +294,119 @@ class SunLoginConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_qrcode(self, user_input=None):
-        if not self.qrtask:
+        if self.qr_error is not None:
+            reason = self.qr_error
+            self.qrdata.clear()
+            return self.async_abort(reason=reason)
+
+        if self.qrstep == 3:
+            self.qrdata.clear()
+            return await self._create_entry({})
+
+        if self.qrtask is None:
             if self.qrstep == 0:
-                _LOGGER.debug("Generating QR code...")
+                # requests-based calls run in an executor; bound the actual
+                # socket operations in addition to waiting for the task.
+                self.api_v2.timeout = 15
+                self.sunlogin._api_v1.timeout = 15
+                self.sunlogin._api_v2.timeout = 15
                 self.qrtask = self.hass.async_create_task(self.make_qrcode_img())
-                return self.async_show_progress(
-                    step_id="change_ui",
-                    progress_action="qrcode1",
-                )
             elif self.qrstep == 1:
-                _LOGGER.debug("Scanning QR code...")
                 self.qrtask = self.hass.async_create_task(self.check_qrcode_status())
-                return self.async_show_progress(
-                    step_id="change_ui",
-                    progress_action="qrcode2",
-                    description_placeholders={"msg": self.qrdata.get('image')}
-                )
             elif self.qrstep == 2:
-                _LOGGER.debug("Finishing QR code...")
                 self.sunlogin.hass = self.hass
                 self.qrtask = self.hass.async_create_task(self.qrcode_finish())
-                return self.async_show_progress(
-                    step_id="change_ui",
-                    progress_action="qrcode3",
-                    description_placeholders={"msg": ''}
-                )
-            elif self.qrstep == 3:
-                _LOGGER.debug("Creating entry...")
-                self.qrstep = 0
-                return await self._create_entry({})
-            
-        self.qrtask = None
-        return self.async_show_progress_done(next_step_id="qrcode")
-    
-    async def async_step_change_ui(self, user_input=None):
-        if self.qrtask is None:
-            return self.async_show_progress_done(next_step_id="qrcode")
-        try:
-            await self.qrtask
-        except asyncio.TimeoutError:
-            self.qrtask = None
-            # return self.async_show_progress_done(next_step_id="pairing_timeout")
+        return self._show_qr_progress()
 
+    def _show_qr_progress(self):
+        return self.async_show_progress(
+            step_id="change_ui",
+            progress_action=f"qrcode{self.qrstep + 1}",
+            description_placeholders={"msg": self.qrdata.get("image", "")}
+                if self.qrstep == 1 else {"msg": ""},
+            progress_task=self.qrtask,
+        )
+
+    async def async_step_change_ui(self, user_input=None):
+        task = self.qrtask
+        if task is None:
+            return self.async_show_progress_done(next_step_id="qrcode")
+        if not task.done():
+            return self._show_qr_progress()
         self.qrtask = None
+        if task.cancelled():
+            self.qr_error = "qrcode_failed"
+        else:
+            try:
+                task.result()
+            except QRCodeFlowError as err:
+                self.qr_error = err.reason
+            except asyncio.TimeoutError:
+                self.qr_error = "qrcode_timeout"
+            except Exception as err:
+                _LOGGER.debug("QR login failed (%s)", type(err).__name__)
+                self.qr_error = "qrcode_failed"
+            else:
+                self.qrstep += 1
         return self.async_show_progress_done(next_step_id="qrcode")
+
+    @callback
+    def async_remove(self):
+        if self.qrtask is not None and not self.qrtask.done():
+            self.qrtask.cancel()
+        self.qrtask = None
+        self.qrdata.clear()
 
     async def make_qrcode_img(self):
-        resp =  await self.api_v2.async_get_qrdata()
+        resp = await asyncio.wait_for(self.api_v2.async_get_qrdata(), timeout=20)
         if not resp.ok:
-            # raise error
-            pass
-        r_json = resp.json()
-        qrdata = make_qrcode_base64_v2(r_json)
-        if qrdata is not None:
-            self.qrdata = qrdata
-            self.qrstep += 1
-        self.hass.async_create_task(
-            self.hass.config_entries.flow.async_configure(flow_id=self.flow_id)
-        )
+            raise QRCodeFlowError("qrcode_failed")
+        qrdata = make_qrcode_base64_v2(resp.json())
+        if not qrdata or not qrdata.get("image") or not qrdata.get("key"):
+            raise QRCodeFlowError("qrcode_failed")
+        self.qrdata = qrdata
 
     async def check_qrcode_status(self):
         failed_count = 0
-        key = self.qrdata.get('key')
-        # await asyncio.sleep(2)
-        tick_count = 0
-        while failed_count < 3:
-            await asyncio.sleep(3)
-            tick_count += 1
-            if tick_count * 3 > 170:
-                failed_count = 3
+        key = self.qrdata["key"]
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 170
+        while (remaining := deadline - loop.time()) > 0:
+            await asyncio.sleep(min(3, remaining))
+            if (remaining := deadline - loop.time()) <= 0:
                 break
             try:
-                resp = await self.api_v2.async_get_qrstatus(key)
-            except:
+                resp = await asyncio.wait_for(
+                    self.api_v2.async_get_qrstatus(key), timeout=min(15, remaining)
+                )
+                if not resp.ok:
+                    raise ValueError("Invalid QR status response")
+                result = resp.json()
+                status = result["status"]
+            except Exception:
                 failed_count += 1
+                if failed_count >= 3:
+                    raise QRCodeFlowError("qrcode_failed") from None
                 continue
-            if not resp.ok:
-                failed_count += 1
-
-            r_json = resp.json()
-            try:
-                status = r_json['status']
-            except:
-                failed_count += 2
-                continue
-            
             if status == 2:
-                self.qrstep += 1
-                self.qrdata['secret'] = r_json.get('secret')
-                break
-            
-
-        if failed_count >= 3:
-            #raise error
-            self.qrstep -= 1
-        
-        self.hass.async_create_task(
-            self.hass.config_entries.flow.async_configure(flow_id=self.flow_id)
-        )
+                secret = result.get("secret")
+                if not secret:
+                    raise QRCodeFlowError("qrcode_failed")
+                self.qrdata["secret"] = secret
+                return
+        raise QRCodeFlowError("qrcode_timeout")
 
     async def qrcode_finish(self):
-        res = await attempt_connection(self.sunlogin, 3, self.qrdata.get('secret'))
-
-        self.qrstep += 1
-        self.hass.async_create_task(
-            self.hass.config_entries.flow.async_configure(flow_id=self.flow_id)
+        res = await asyncio.wait_for(
+            attempt_connection(self.sunlogin, 3, self.qrdata["secret"]),
+            timeout=40,
         )
+        if res or not self.sunlogin.userid or not self.sunlogin.token.validate():
+            raise QRCodeFlowError("qrcode_auth_failed")
+        if self.reauth_entry_id is not None:
+            existing = self.hass.config_entries.async_get_entry(self.reauth_entry_id)
+            if existing is None or existing.unique_id != str(self.sunlogin.userid):
+                raise QRCodeFlowError("qrcode_account_mismatch")
 
     async def _create_entry(self, user_input):
         """Register new entry."""
