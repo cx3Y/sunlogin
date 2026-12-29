@@ -621,13 +621,13 @@ def plug_power_consumes_process(data, index=0):
                 Week += d.get('consume')
             else: break
 
-        _offset = _t + 8*3600 - datetime.timestamp(datetime.fromtimestamp(_t+8*3600, timezone.utc).replace(day=1))
+        _offset = _t + 8*3600 - datetime.timestamp(datetime.fromtimestamp(_t+8*3600, timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0))
         for d in data:
             if _t - d.get('endtime') < _offset:
                 Month += d.get('consume')
             else: break
 
-        _offset = _t + 8*3600 - datetime.timestamp((datetime.fromtimestamp(_t+8*3600, timezone.utc).replace(day=1) - timedelta(days=1)).replace(day=1))
+        _offset = _t + 8*3600 - datetime.timestamp((datetime.fromtimestamp(_t+8*3600, timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0) - timedelta(days=1)).replace(day=1))
         for d in data:
             if _t - d.get('endtime') < _offset:
                 LastMonth += d.get('consume')
