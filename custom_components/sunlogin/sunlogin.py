@@ -321,6 +321,7 @@ async def aysnc_dns_update(hass):
 
 async def async_devices_update(hass):
     token = get_token(hass)
+    store_manager = get_store_manager(hass)
     api = CloudAPI(hass)
     error, resp = await async_request_error_process(api.async_get_devices_list, token.access_token)
 
@@ -330,7 +331,6 @@ async def async_devices_update(hass):
     r_json = resp.json()
     if len(r_json.get('devices', '')) != 0:
         device_list = device_filter(r_json["devices"])
-        store_manager = get_store_manager(hass)
         store_manager.update_device(device_list)
     _LOGGER.debug("Devices update success")
 

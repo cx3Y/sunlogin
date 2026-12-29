@@ -1,4 +1,5 @@
 import logging
+from copy import deepcopy
 import uuid
 from datetime import timedelta, datetime, timezone
 from dataclasses import dataclass
@@ -89,47 +90,60 @@ class StoreManager():
     def __init__(self, hass, entry):
         self.hass = hass
         self.entry = entry
-        self.data = {**entry.data}
+        self.data = deepcopy(dict(entry.data))
         self.flag = False
         self.reload_flag = False
 
     def update_device_config(self, sn, data):
-        self.data[CONF_DEVICES][sn].update(data)
+        if self.entry is None:
+            return
+        self.data[CONF_DEVICES][sn].update(deepcopy(data))
         self.flag = True
 
     def update_device(self, devices):
+        if self.entry is None:
+            return
         for sn, new_dev in devices.items():
             old_dev = self.data[CONF_DEVICES].get(sn)
             if old_dev is None:
-                self.data[CONF_DEVICES][sn] = new_dev
+                self.data[CONF_DEVICES][sn] = deepcopy(new_dev)
                 self.flag = True
                 self.reload_flag = True
                 _LOGGER.debug(f"StoreManager({self.entry.entry_id}) new device added")
             elif (
-                str(old_dev.get(CONF_DEVICE_NAME)) != str(new_dev.get(CONF_DEVICE_NAME)) 
-                or str(old_dev.get(CONF_DEVICE_MEMOS)) != str(new_dev.get(CONF_DEVICE_MEMOS))
+                old_dev.get(CONF_DEVICE_NAME) != new_dev.get(CONF_DEVICE_NAME)
+                or old_dev.get(CONF_DEVICE_MEMOS) != new_dev.get(CONF_DEVICE_MEMOS)
             ):
-                self.data[CONF_DEVICES][sn].update(new_dev)
+                self.data[CONF_DEVICES][sn].update(deepcopy(new_dev))
                 self.flag = True
                 self.reload_flag = True
                 _LOGGER.debug(f"StoreManager({self.entry.entry_id}) device name updated")
 
     def update_token(self, data):
-        self.data.update(data)
+        if self.entry is None:
+            return
+        self.data.update(deepcopy(data))
         self.flag = True
 
     def cancel(self):
         self.entry = None
+        self.flag = False
+        self.reload_flag = False
 
     async def async_store_entry(self):
+        entry = self.entry
+        if entry is None:
+            return
+        entry_id = entry.entry_id
         if self.flag:
-            self.hass.config_entries.async_update_entry(self.entry, data=self.data)
+            self.hass.config_entries.async_update_entry(entry, data=deepcopy(self.data))
             self.flag = False
-            _LOGGER.debug(f"StoreManager({self.entry.entry_id}) data write to entry")
-        if self.reload_flag:
-            self.hass.async_create_task(self.hass.config_entries.async_reload(self.entry.entry_id))
+            _LOGGER.debug(f"StoreManager({entry_id}) data write to entry")
+        if self.reload_flag and self.entry is entry:
+            # Reload may immediately unload and cancel this StoreManager.
             self.reload_flag = False
-            _LOGGER.debug(f"StoreManager({self.entry.entry_id}) devices write to entry")
+            _LOGGER.debug(f"StoreManager({entry_id}) devices write to entry")
+            self.hass.async_create_task(self.hass.config_entries.async_reload(entry_id))
     
 
 
