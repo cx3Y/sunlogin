@@ -159,7 +159,8 @@ class DeviceSwitch(SwitchEntity, RestoreEntity):
         This method should be overridden by child classes in order to
         internalize state and attributes received from the coordinator.
         """
-        self._attr_is_on = bool(self.device.status(self.dp_id))
+        state = self.device.status(self.dp_id)
+        self._attr_is_on = None if state is None else bool(state)
 
 
     async def async_added_to_hass(self):

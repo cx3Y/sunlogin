@@ -321,6 +321,7 @@ async def aysnc_dns_update(hass):
 
 async def async_devices_update(hass):
     token = get_token(hass)
+    store_manager = get_store_manager(hass)
     api = CloudAPI(hass)
     error, resp = await async_request_error_process(api.async_get_devices_list, token.access_token)
 
@@ -330,7 +331,6 @@ async def async_devices_update(hass):
     r_json = resp.json()
     if len(r_json.get('devices', '')) != 0:
         device_list = device_filter(r_json["devices"])
-        store_manager = get_store_manager(hass)
         store_manager.update_device(device_list)
     _LOGGER.debug("Devices update success")
 
@@ -553,7 +553,8 @@ def plug_status_process(data):
         index = relay_status['index']
         value = relay_status['status']
         power = relay_status.get('power') #P8 series only
-        status[f"relay{index}"]= value
+        if value in (0, 1, "0", "1"):
+            status[f"relay{index}"] = int(value)
 
     if (led := data.get(DP_LED)) is not None:
         status[DP_LED] = led
@@ -935,6 +936,7 @@ class SunloginPlug(SunLoginDevice, ABC):
     device_entry = None
     token = None
     status_fail_count = None
+    _status_dps = frozenset()
     electric_fail_count = None
     power_consumes_fail_count = None
     
@@ -987,6 +989,8 @@ class SunloginPlug(SunLoginDevice, ABC):
                 return True
             else: 
                 return False
+        if dp_id in (DP_LED, DP_DEFAULT) or dp_id.startswith("relay"):
+            return dp_id in self._status_dps and self.status(dp_id) is not None
         return self._available
     
     def set_dp_remote(self, status):
@@ -1105,13 +1109,19 @@ class SunloginPlug(SunLoginDevice, ABC):
         try:
             resp = await self.api.async_get_status(self.sn, self.token.access_token)
             _LOGGER.debug(f"{self.name} (api.async_get_status): {resp.text}")
-            r_json = resp.json()
-            self._status.update(plug_status_process(r_json))
+            if not resp.ok:
+                raise ValueError("Plug status request failed")
+            status = plug_status_process(resp.json())
+            if not status:
+                raise ValueError("Plug status response did not contain any state")
+            self._status.update(status)
+            self._status_dps = frozenset(status)
             self._available = True
             self.status_fail_count = 0
         except Exception as e: 
             _LOGGER.debug(f"{self.name} (api.async_get_status): {e}")
             if self.status_fail_count >= get_max_retries(self.hass):
+                self._status_dps = frozenset()
                 self._available = False
             self.status_fail_count += 1
 
