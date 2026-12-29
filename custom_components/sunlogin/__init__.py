@@ -146,6 +146,20 @@ DEFAULT_OPTIONS = {
 }
 
 def entity_data_process(data):
+    data = {
+        **data,
+        "data": {
+            key: value for key, value in data.get("data", {}).items()
+            if key not in (
+                CONF_USER_INPUT, CONF_ACCESS_TOKEN, CONF_REFRESH_TOKEN,
+                CONF_PASSWORD, "code",
+            )
+        },
+        "options": {
+            key: value for key, value in data.get("options", {}).items()
+            if key != CONF_PROXY_SERVER
+        },
+    }
     if data['options'].get(CONF_ENABLE_ENCRYPT_LOG, True):
         encypt_data = list()
         json_data = json.dumps(data)

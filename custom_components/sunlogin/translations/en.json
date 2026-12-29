@@ -234,7 +234,8 @@
         "abort": {
             "already_configured": "Device has already been configured.",
             "unsupported_device_type": "Unsupported device type!",
-            "reauth_successful": "Reauth successful"
+            "reauth_successful": "Reauth successful",
+            "unique_id_mismatch": "The account does not match the configured account. Please authenticate with the original account."
         },
         "error": {
             "authentication_failed": "Failed to authenticate.\n{msg}",
@@ -262,7 +263,7 @@
             },
             "reauth": {
                 "title": "Reauthentication",
-                "description": "Please select a reauth method",
+                "description": "Choose a reauthentication method. Using SMS or QR code clears any previously saved password. Choose password sign-in to retain it for automatic sign-in.",
                 "menu_options": {
                     "password": "Reauthenticate with your password",
                     "sms": "Reauthenticate with an SMS verification code",
@@ -278,10 +279,11 @@
             },
             "password": {
                 "title": "SunLogin Configuration",
-                "description": "Input the credentials for SunLogin\n{msg}",
+                "description": "Enter your SunLogin credentials. If selected, your password is saved in the local Home Assistant configuration (it is not encrypted by this integration) to retry sign-in when token refresh fails. Otherwise only authorization tokens are retained and you may need to sign in again manually. You can deselect this option during reauthentication.\n{msg}",
                 "data": {
                     "username": "Username",
-                    "password": "Password"
+                    "password": "Password",
+                    "remember_password": "Remember password for automatic sign-in"
                 }
             },
             "sms": {

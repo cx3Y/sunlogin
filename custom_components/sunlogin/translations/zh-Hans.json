@@ -234,7 +234,8 @@
         "abort": {
             "already_configured": "设备已配置。",
             "unsupported_device_type": "不支持的设备类型！",
-            "reauth_successful": "验证成功"
+            "reauth_successful": "验证成功",
+            "unique_id_mismatch": "登录的账号与现有配置不一致，请使用原账号重新验证。"
         },
         "error": {
             "authentication_failed": "身份验证失败。\n{msg}",
@@ -262,7 +263,7 @@
             },
             "reauth": {
                 "title": "身份验证过期",
-                "description": "请选择重新验证方式",
+                "description": "请选择重新验证方式。短信或扫码验证将清除之前保存的密码。如需保留密码以自动重新登录，请选择密码验证。",
                 "menu_options": {
                     "password": "密码验证",
                     "sms": "短信验证码验证",
@@ -278,10 +279,11 @@
             },
             "password": {
                 "title": "向日葵账号",
-                "description": "输入向日葵账号密码\n{msg}",
+                "description": "输入向日葵账号密码。勾选保存密码后，本集成会将密码存入本机 Home Assistant 配置（本集成不会加密密码），授权刷新失败时自动尝试重新登录。不勾选则只保留授权令牌，无法续期时需要手动认证。可在重新认证时取消保存。\n{msg}",
                 "data": {
                     "username": "用户名",
-                    "password": "密码"
+                    "password": "密码",
+                    "remember_password": "保存密码以自动重新登录"
                 }
             },
             "sms": {

@@ -78,6 +78,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 ENTRIES_VERSION = 1
+CONF_REMEMBER_PASSWORD = "remember_password"
 
 CONFIGURE_SCHEMA = vol.Schema(
     {
@@ -249,8 +250,15 @@ class SunLoginConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_password(self, user_input=None):
         errors = {}
         placeholders = {"msg": ''}
+        remember_password = False
+        if self.reauth_entry_id is not None:
+            existing = self.hass.config_entries.async_get_entry(self.reauth_entry_id)
+            if existing is not None:
+                remember_password = bool(existing.data.get(CONF_USER_INPUT, {}).get(CONF_PASSWORD))
 
         if user_input is not None:
+            remember_password = user_input.get(CONF_REMEMBER_PASSWORD, remember_password) is True
+            user_input = {**user_input, CONF_REMEMBER_PASSWORD: remember_password}
             if user_input.get(CONF_USERNAME) == 'scry':
                 return await self._create_entry(user_input)
 
@@ -263,7 +271,9 @@ class SunLoginConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="password",
-            data_schema=PASSWORD_SETUP_SCHEMA,
+            data_schema=PASSWORD_SETUP_SCHEMA.extend({
+                vol.Optional(CONF_REMEMBER_PASSWORD, default=remember_password): bool,
+            }),
             errors=errors,
             description_placeholders=placeholders,
         )
@@ -404,15 +414,24 @@ class SunLoginConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         devices = device_filter(self.sunlogin.device_list)
         
+        retained_input = {}
+        if user_input.get(CONF_USERNAME):
+            retained_input[CONF_USERNAME] = user_input[CONF_USERNAME]
+        if user_input.get(CONF_REMEMBER_PASSWORD) is True and user_input.get(CONF_PASSWORD):
+            retained_input[CONF_PASSWORD] = user_input[CONF_PASSWORD]
+
         entry = {
-            CONF_USER_INPUT: user_input, 
+            CONF_USER_INPUT: retained_input,
             CONF_DEVICES: devices, 
             **self.sunlogin.token.config
         }
 
         if self.reauth_entry_id is not None:
             reauth_entry = self.hass.config_entries.async_get_entry(self.reauth_entry_id)
+            if reauth_entry.unique_id != str(unique_id):
+                return self.async_abort(reason="unique_id_mismatch")
             data = {**reauth_entry.data}
+            data[CONF_USER_INPUT] = retained_input
             data.update(self.sunlogin.token.config)
             self.hass.config_entries.async_update_entry(reauth_entry, data=data)
             self.hass.async_create_task(
