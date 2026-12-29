@@ -1026,7 +1026,7 @@ class SunloginPlug(SunLoginDevice, ABC):
         
     async def async_restore_dp_remote(self):
         entity = self._entities.get(DP_REMOTE)
-        last_state = await entity.async_get_last_state()
+        last_state = await entity.async_get_last_state() if entity is not None else None
         if last_state is None:
             self.set_dp_remote(1)
         elif last_state.state == 'off':
@@ -1040,6 +1040,8 @@ class SunloginPlug(SunLoginDevice, ABC):
         entities = get_entities('electricity')
         for dp_id in entities:
             entity = self._entities.get(dp_id)
+            if entity is None:
+                continue
             last_state = await entity.async_get_last_state()
             if last_state is not None and isinstance(last_state.state, (int, float)):
                 self._status.update({dp_id: last_state.state})
