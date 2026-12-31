@@ -210,7 +210,6 @@ class SunLoginConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="reauth",
             menu_options=[
                 "password",
-                "sms",
                 "qrcode"
             ]
         )
@@ -230,7 +229,6 @@ class SunLoginConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             menu_options=[
                 "local",
                 "password",
-                "sms",
                 "qrcode"
             ]
         )
@@ -239,7 +237,16 @@ class SunLoginConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors = {}
 
         if user_input is not None:
-            return await self._create_entry_by_ip(user_input)
+            ip_addr = (user_input.get(CONF_IP_ADDRESS) or "").strip()
+            if not ip_addr:
+                errors["base"] = "cannot_connect"
+            else:
+                user_input = {**user_input, CONF_IP_ADDRESS: ip_addr}
+                try:
+                    return await self._create_entry_by_ip(user_input)
+                except Exception as err:
+                    _LOGGER.error("SunLogin local connect failed for %s: %s", ip_addr, err)
+                    errors["base"] = "cannot_connect"
         return self.async_show_form(
             step_id="local",
             data_schema=LOCAL_SETUP_SCHEMA,
@@ -432,7 +439,7 @@ class SunLoginConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         await self.async_set_unique_id(user_input.get(CONF_IP_ADDRESS))
         sn, model = await async_guess_model(self.hass, user_input.get(CONF_IP_ADDRESS))
-        device_name = "{model}({sn})".format(model=model, sn=sn[:4])
+        device_name = "{model}({sn})".format(model=model or "Unknown", sn=(sn[:4] if sn else "NA"))
         device_conf = {CONF_DEVICE_IP_ADDRESS: user_input.get(CONF_IP_ADDRESS).strip(), CONF_DEVICE_MODEL: model, CONF_DEVICE_NAME: device_name}
         if sn is not None:
             device_conf.update({CONF_DEVICE_SN: sn})
