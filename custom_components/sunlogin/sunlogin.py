@@ -901,8 +901,10 @@ class SunLoginDevice(ABC):
         device_registry = dr.async_get(hass)
         entry = config_entries.current_entry.get()
         assert entry.unique_id
-        device_entry = device_registry.async_get_device(
-            identifiers={(DOMAIN, entry.unique_id)}
+        device_entry = (
+            next(iter(device_registry.async_get_devices(identifiers={(DOMAIN, entry.unique_id)})), None)
+            if hasattr(device_registry, "async_get_devices")
+            else device_registry.async_get_device(identifiers={(DOMAIN, entry.unique_id)})
         )
         assert device_entry
         device_registry.async_update_device(device_entry.id, name=entry.title)
@@ -1173,7 +1175,11 @@ class SunloginPlug(SunLoginDevice, ABC):
                 store_manager.update_device_config(self.sn, {CONF_DEVICE_VERSION: self.fw_version})
 
                 device_registry = dr.async_get(self.hass)
-                device_entry = device_registry.async_get_device(identifiers={(DOMAIN, self.sn)})
+                device_entry = (
+                    next(iter(device_registry.async_get_devices(identifiers={(DOMAIN, self.sn)})), None)
+                    if hasattr(device_registry, "async_get_devices")
+                    else device_registry.async_get_device(identifiers={(DOMAIN, self.sn)})
+                )
                 assert device_entry
                 device_registry.async_update_device(device_entry.id, sw_version=self.fw_version)
             self.pop_update_flag(UPDATE_FLAG_VERSION)
